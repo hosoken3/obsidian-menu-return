@@ -15,6 +15,7 @@ Obsidian のスマホ版に、☰（リボンのメニュー）を戻すプラ�
 | `main.js` / `styles.css` / `manifest.json` | プラグインの本体 |
 | `build-installer.py` | 本体を1枚の Templater テンプレートに詰める |
 | `メニューを戻す.md` | できあがったテンプレート。実行すると、その端末に入る |
+| `release.py` | リリースを載せる。新しい3つだけ残す |
 
 ## 版
 | 版 | 変わったこと |
