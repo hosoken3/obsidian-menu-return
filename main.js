@@ -16,7 +16,8 @@ const SEARCH = "switcher:open";
 const CMD = "cmd:"; // 自分で足したコマンドの印
 /** 前の形のバーのボタン（styles.css の印と同じ名前） */
 const OLD_BAR = [["back", "戻る", "chevron-left"], ["forward", "進む", "chevron-right"], ["quick-switcher", "検索", "search"], ["new-tab", "新しいタブ", "plus"], ["tabs", "タブ一覧", "copy"], ["menu", "☰ メニュー", "menu"]];
-const DEFAULTS = { placed: false, menu: [], hide: ["quick-switcher"], float: true, x: 1, y: 0.6, size: 52, alpha: 100 };
+const DEFAULTS = { placed: false, menu: [], hide: ["quick-switcher"], float: true, x: 1, y: 0.6, size: 52, alpha: 100, side: "near" };
+const SIDES = { near: "☰ の近く", left: "左", center: "真ん中", right: "右" };
 const EDGE = 8; // 浮くボタンと画面の端のすき間
 const clamp = (v, min, max) => Math.min(Math.max(v, min), Math.max(min, max));
 
@@ -80,8 +81,7 @@ class FloatButton {
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       if (moved) return void (moved = false); // 動かした直後は開かない
-      const box = el.getBoundingClientRect();
-      plugin.openMenu({ x: box.left, y: box.top });
+      plugin.toggleMenu(el.getBoundingClientRect(), true);
     });
   }
 
@@ -121,6 +121,12 @@ class MenuReturnTab extends PluginSettingTab {
     containerEl.empty();
     containerEl.addClass("menu-return-tab");
 
+    const { data } = plugin;
+    new Setting(containerEl).setName("プラグインの ☰ ボタン（浮くボタン）").setHeading();
+    new Setting(containerEl).setName("ボタンを出す").setDesc("OFF にすると消えます。出ている時は、指で引っぱって動かせます").addToggle((t) => t.setValue(data.float).onChange((float) => plugin.save({ float })));
+    new Setting(containerEl).setName("大きさ").addSlider((s) => s.setLimits(36, 80, 4).setValue(data.size).onChange((size) => plugin.save({ size })));
+    new Setting(containerEl).setName("濃さ").setDesc("左へ動かすほど、うしろが透けます").addSlider((s) => s.setLimits(20, 100, 10).setValue(data.alpha).onChange((alpha) => plugin.save({ alpha })));
+
     new Setting(containerEl).setName("☰ を押した時に出すもの").setHeading();
     const entries = plugin.entries();
     const save = (list) => this.save({ menu: list.map(({ id, on }) => ({ id, on })) });
@@ -130,12 +136,6 @@ class MenuReturnTab extends PluginSettingTab {
       else row.addToggle((t) => t.setValue(entry.on).onChange((on) => { entry.on = on; save(entries); }));
     });
     this.addButton("＋ コマンドを足す", entries.filter((x) => x.id.startsWith(CMD)).map((x) => x.id.slice(CMD.length)).concat(plugin.mine), (id) => save([...entries, { id: CMD + id, on: true }]));
-
-    const { data } = plugin;
-    new Setting(containerEl).setName("浮く ☰ ボタン").setDesc("指で引っぱると、好きな所へ動かせます").setHeading();
-    new Setting(containerEl).setName("画面に出す").addToggle((t) => t.setValue(data.float).onChange((float) => plugin.save({ float })));
-    new Setting(containerEl).setName("大きさ").addSlider((s) => s.setLimits(36, 80, 4).setValue(data.size).onChange((size) => plugin.save({ size })));
-    new Setting(containerEl).setName("濃さ").setDesc("左へ動かすほど、うしろが透けます").addSlider((s) => s.setLimits(20, 100, 10).setValue(data.alpha).onChange((alpha) => plugin.save({ alpha })));
 
     const bar = new Setting(containerEl).setName("下のバーのボタン").setHeading();
     if (plugin.isNewBar()) this.newBar(bar);
@@ -184,6 +184,9 @@ class MenuReturnTab extends PluginSettingTab {
     list.forEach((entry, i) =>
       this.row(entry, list, i, save).addExtraButton((b) => b.setIcon("x").setTooltip("外す").onClick(() => save(list.filter((x) => x !== entry))))
     );
+    new Setting(this.containerEl).setName("メニューの出る場所").setDesc("バーの ☰ を押した時の場所です。ずれる時に変えてください").addDropdown((d) =>
+      d.addOptions(SIDES).setValue(plugin.data.side).onChange((side) => plugin.save({ side }))
+    );
     this.addButton("＋ ボタンを足す", ids, (id) => save([...list, { id }]));
   }
 
@@ -210,6 +213,10 @@ module.exports = class MenuReturnPlugin extends Plugin {
     if (!Array.isArray(this.data.menu)) this.data.menu = [];
     if (!Array.isArray(this.data.hide)) this.data.hide = DEFAULTS.hide;
     for (const key of ["x", "y", "size", "alpha"]) if (typeof this.data[key] !== "number" || !isFinite(this.data[key])) this.data[key] = DEFAULTS[key];
+    if (!SIDES[this.data.side]) this.data.side = DEFAULTS.side;
+    this.menu = null; // いま開いているメニュー
+    this.closedAt = 0; // 最後に閉じた時刻（項目を選んで閉じた時は 0）
+    this.downOpen = false; // 指を置いた時に、メニューが開いていたか
     this.mine = `${this.manifest.id}:open`;
     this.float = new FloatButton(this);
     this.paint();
@@ -218,7 +225,9 @@ module.exports = class MenuReturnPlugin extends Plugin {
     for (const [type, typing] of [["keyboardWillShow", true], ["keyboardWillHide", false], ["keyboardDidHide", false]])
       this.registerDomEvent(window, type, () => { this.float.typing = typing; this.float.place(); });
     this.addSettingTab(new MenuReturnTab(this));
-    this.addCommand({ id: "open", name: "☰ メニュー", icon: "lucide-menu", callback: () => this.openMenu() });
+    this.addCommand({ id: "open", name: "☰ メニュー", icon: "lucide-menu", callback: () => this.toggleMenu(this.isNewBar() ? this.barRect() : null) });
+    this.addCommand({ id: "float", name: "浮く ☰ ボタンを出す・消す", icon: "lucide-menu", callback: () => this.save({ float: !this.data.float }) });
+    this.registerDomEvent(document, "pointerdown", () => { this.downOpen = !!this.menu; }, { capture: true });
     this.app.workspace.onLayoutReady(() => this.float.place());
     this.app.workspace.onLayoutReady(() => this.putButton().catch((e) => console.error("[メニュー復活]", e)));
 
@@ -230,11 +239,12 @@ module.exports = class MenuReturnPlugin extends Plugin {
         if (type === "click" && this.config("mobileQuickRibbonItem")) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        this.openMenu();
+        this.toggleMenu(e.target.closest(".mobile-navbar-action-menu").getBoundingClientRect(), true);
       }, { capture: true });
   }
 
   onunload() {
+    if (this.menu) this.menu.hide();
     this.float.el.remove();
     OLD_BAR.forEach(([id]) => document.body.classList.remove(`menu-return-hide-${id}`));
   }
@@ -278,12 +288,67 @@ module.exports = class MenuReturnPlugin extends Plugin {
     return out;
   }
 
-  openMenu(at = { x: window.innerWidth / 2, y: window.innerHeight - 90 }) {
+  /** 押すたびに、開く・閉じる。rect は押したボタンの場所、touched は画面の中のボタンを指で押した時 */
+  toggleMenu(rect, touched = false) {
+    // 外を押すと Obsidian が先に閉じる。同じ1回で開き直さないように、画面の中のボタンは「指を置いた時」に、
+    // Android が描くバーは指を置いた時が分からないので「たった今閉じたか」で見る
+    const open = !!this.menu || (touched ? this.downOpen : Date.now() - this.closedAt < 400);
+    this.downOpen = false;
+    if (this.menu) this.menu.hide();
+    this.closedAt = 0;
+    if (open) return;
     const list = this.entries().filter((x) => x.on);
     if (!list.length) return void new Notice("☰ に出すものがありません。設定の「☰メニュー復活」で選べます");
     const menu = new Menu();
-    for (const x of list) menu.addItem((m) => m.setTitle(x.title).setIcon(x.icon).onClick((e) => x.run(e)));
-    menu.showAtPosition(at);
+    let picked = false;
+    for (const x of list) menu.addItem((m) => m.setTitle(x.title).setIcon(x.icon).onClick((e) => { picked = true; x.run(e); }));
+    // onHide は閉じる動きが終わってから呼ばれて遅いので、閉じ始めた時に印を付ける
+    const hide = menu.hide;
+    menu.hide = (...args) => {
+      if (this.menu === menu) {
+        this.menu = null;
+        this.closedAt = picked ? 0 : Date.now();
+      }
+      return hide.apply(menu, args);
+    };
+    menu.showAtPosition(this.menuPosition(rect, list.length));
+    this.menu = menu;
+  }
+
+  /** ボタンのすぐ近く。左半分のボタンからは右へ、右半分のボタンからは左へ広げる。ボタンには重ねない */
+  menuPosition(rect, count) {
+    const { innerWidth: W, innerHeight: H } = window;
+    if (!rect) return { x: Math.max(EDGE, W / 2 - 120), y: H - 90 };
+    const height = count * 48 + 16; // おおよその高さ
+    const at = { x: rect.left, y: rect.top - 4, width: rect.width, overlap: true };
+    if (rect.left + rect.width / 2 > W / 2) at.left = true;
+    if (rect.top + rect.height + 4 + height <= H - 90) at.y = rect.top + rect.height + 4; // 下に入る
+    else if (rect.top + height <= H && rect.top - height - EDGE > 0) at.y = rect.top - height - EDGE; // 上に出す
+    return at; // 下に入らなければ、Obsidian が rect の上へ出す
+  }
+
+  /** 新しいバーの ☰ の場所。バーは Android が描くので、ボタンの数と順番から割り出す（48 はボタン、余白 8、＋ は 8 + 56） */
+  barRect() {
+    const W = window.innerWidth;
+    const { data } = this;
+    const top = window.innerHeight - (parseFloat(getComputedStyle(this.float.el).paddingBottom) || 0) - 80;
+    const rect = (left) => ({ left, top, width: 48, height: 48 });
+    if (data.side === "left") return rect(16);
+    if (data.side === "right") return rect(W - 64);
+    if (data.side === "center") return null;
+    let ids = [];
+    try {
+      const { toolbar } = JSON.parse(this.app.nativeChrome.lastMessage);
+      ids = toolbar.buttons.map((b) => b.id);
+    } catch (e) { /* 中身の形が変わったら、設定の並びで数える */ }
+    let at = ids.findIndex((id) => id.endsWith(`:${this.mine}`));
+    if (at < 0) {
+      ids = this.config(KEY) || [];
+      at = ids.indexOf(this.mine);
+    }
+    if (at < 0) return null;
+    const start = (W - (ids.length * 48 + 16 + 64)) / 2 + 8;
+    return rect(clamp(start + at * 48, EDGE, W - 56));
   }
 
   /** 新しいバーの「検索」を ☰ に入れ替える。1回だけ（reset の時は、最初の並びからやり直す） */
