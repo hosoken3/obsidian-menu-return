@@ -76,3 +76,61 @@ button.menu-return-float.is-moving {
 button.menu-return-float.is-off {
   display: none;
 }
+
+/* メニューの場所を決める画面 */
+.menu-return-placer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-popover);
+  background: rgba(0, 0, 0, 0.35);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.menu-return-frame {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  overflow: hidden;
+  border: 2px dashed var(--interactive-accent);
+  border-radius: 20px;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  opacity: 0.85;
+}
+.menu-return-frame.is-moving {
+  border-style: solid;
+}
+.menu-return-frame-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.menu-return-panel {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  left: 12px;
+  right: 12px;
+  padding: 14px;
+  border: 1px solid var(--background-modifier-border-hover);
+  border-radius: 16px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+}
+.menu-return-panel.is-low {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+}
+.menu-return-panel-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.menu-return-panel-buttons > button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+}
