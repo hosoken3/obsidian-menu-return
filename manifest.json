@@ -1,0 +1,9 @@
+{
+  "id": "menu-return",
+  "name": "☰メニュー復活",
+  "version": "0.2.0",
+  "minAppVersion": "1.5.0",
+  "description": "スマホの下のバーに ☰（リボンのメニュー）を戻し、中身とボタンを設定画面で選べる。自分専用。",
+  "author": "hosoken",
+  "isDesktopOnly": false
+}

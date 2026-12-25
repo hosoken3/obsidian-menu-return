@@ -1,0 +1,40 @@
+/* 前の形のバー（ネイティブインターフェース OFF）で、設定で OFF にしたボタンを隠す */
+body.menu-return-hide-back .mobile-navbar-action-back { display: none; }
+body.menu-return-hide-forward .mobile-navbar-action-forward { display: none; }
+body.menu-return-hide-quick-switcher .mobile-navbar-action-quick-switcher { display: none; }
+body.menu-return-hide-new-tab .mobile-navbar-action-new-tab { display: none; }
+body.menu-return-hide-tabs .mobile-navbar-action-tabs { display: none; }
+body.menu-return-hide-menu .mobile-navbar-action-menu { display: none; }
+
+/* 設定画面: 名前とボタンを1段に並べる */
+.menu-return-row.setting-item {
+  flex-flow: row nowrap !important; /* ボタンだけの行を2段にする Obsidian の決まりより強く */
+  align-items: center;
+}
+.menu-return-row .setting-item-info {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 !important;
+}
+.menu-return-row .setting-item-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.menu-return-row .setting-item-control {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  flex-wrap: nowrap;
+}
+.menu-return-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+.menu-return-version {
+  padding: 16px 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-align: center;
+}
