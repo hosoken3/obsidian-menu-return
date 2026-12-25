@@ -311,20 +311,28 @@ module.exports = class MenuReturnPlugin extends Plugin {
       }
       return hide.apply(menu, args);
     };
-    menu.showAtPosition(this.menuPosition(rect, list.length));
+    const at = this.menuPosition(rect, list.length);
+    menu.showAtPosition(at);
+    // 画面の中に描かれた時は本当の高さが分かるので、ボタンのすぐ上にぴったり付ける
+    if (at.above && menu.dom.isConnected && !menu.dom.hasClass("mod-sheet")) menu.dom.style.top = `${Math.max(EDGE, at.above - menu.dom.offsetHeight)}px`;
     this.menu = menu;
   }
 
-  /** ボタンのすぐ近く。左半分のボタンからは右へ、右半分のボタンからは左へ広げる。ボタンには重ねない */
+  /** いつもボタンの上。左半分のボタンからは右へ、右半分のボタンからは左へ広げる。上に入らない時だけ下に出す */
   menuPosition(rect, count) {
     const { innerWidth: W, innerHeight: H } = window;
-    if (!rect) return { x: Math.max(EDGE, W / 2 - 120), y: H - 90 };
-    const height = count * 48 + 16; // おおよその高さ
-    const at = { x: rect.left, y: rect.top - 4, width: rect.width, overlap: true };
+    const height = count * 48 + 16; // Android が描くメニューは測れないので、おおよその高さ
+    if (!rect) return { x: Math.max(EDGE, W / 2 - 120), y: Math.max(EDGE, H - 90 - height) };
+    const at = { x: rect.left, width: rect.width, overlap: true };
     if (rect.left + rect.width / 2 > W / 2) at.left = true;
-    if (rect.top + rect.height + 4 + height <= H - 90) at.y = rect.top + rect.height + 4; // 下に入る
-    else if (rect.top + height <= H && rect.top - height - EDGE > 0) at.y = rect.top - height - EDGE; // 上に出す
-    return at; // 下に入らなければ、Obsidian が rect の上へ出す
+    const above = rect.top - EDGE;
+    const safeTop = parseFloat(getComputedStyle(this.float.el).paddingTop) || 0;
+    const below = rect.top + rect.height + EDGE;
+    if (above - height >= safeTop || below + height > H) {
+      at.above = above;
+      at.y = Math.max(safeTop + EDGE, above - height);
+    } else at.y = below;
+    return at;
   }
 
   /** 新しいバーの ☰ の場所。バーは Android が描くので、ボタンの数と順番から割り出す（48 はボタン、余白 8、＋ は 8 + 56） */
